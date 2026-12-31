@@ -1,13 +1,14 @@
-# Limit Order Book
+# Limit Order Book in C++20
 
-A limit order book and matching engine for a single instrument, written in C++20 with only the standard library.
+A single-threaded matching engine for one instrument, built to study how price and queue position determine fills and how book depth affects processing speed. It uses only the C++ standard library.
 
-It supports:
+The [replay tool](src/main.cpp) reads orders from a text file and prints each trade in execution order. The [benchmark](bench/benchmark.cpp) calls the same engine directly so that file parsing and terminal output stay outside the measurements.
 
-- Limit and market orders
-- Price-time priority, with partial fills and fills across several price levels
-- Cancel and replace
-- Replaying a file of order events, where the same file always gives the same output
+## Matching rules
+
+- The best price trades first. At the same price, the earliest resting order trades first.
+- An incoming order can fill partially or trade across several price levels. Unfilled limit quantity rests in the book. Unfilled market quantity is canceled.
+- Reducing quantity at the same price preserves the original ID and queue position. A price change or quantity increase gives the order a new ID and loses its queue position.
 
 ## Build and run
 
@@ -108,8 +109,39 @@ The `.expected` files in `examples/` hold the correct replay output. This prints
 ./build/lob examples/basic.txt | diff - examples/basic.expected
 ```
 
-## Planned
+## Benchmark
 
-- Randomized tests against a second, simpler implementation
-- Throughput and latency benchmarks
-- A simulated market comparing fixed-spread quotes with an inventory-aware market-making strategy
+With about **10,000 resting orders**, the engine processed **9.8 million order events per second** in the throughput test. Median latency was **under 100 ns** in a separate replay of the same workload. Each submission or cancellation counts as one event, even when a submission produces several trades.
+
+Across five runs at this depth, throughput ranged from 9.5 to 9.9 million events per second. All five latency runs recorded a p50 of 84 ns. The table preserves the recorded values for comparison across book sizes.
+
+| Target resting orders | Order events/second | Median latency (p50) | 99th percentile (p99) |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 11,687,920 | 83 ns | 250 ns |
+| 10,000 | 9,795,454 | 84 ns | 250 ns |
+| 100,000 | 8,209,913 | 125 ns | 375 ns |
+
+Each column reports the median of five runs from the [raw CSV](results/benchmark.csv). With 100 times as many resting orders, throughput fell by about 30% and p99 rose from 250 to 375 ns. The largest book also showed the most variation, with throughput ranging from 5.10 to 8.74 million events per second.
+
+### Reproduce the experiment
+
+```sh
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release --target bench
+./build-release/bench > benchmark-local.csv
+```
+
+For each book size, the benchmark pre-generates one million events with seed 42 and replays the same sequence five times. Each run starts with a prefilled book. One pass times the entire sequence for throughput. A second pass starts from a fresh copy of the setup and times individual events for latency. The benchmark checks that both passes trade the same total quantity.
+
+About 10% of events are market orders. Limit orders and cancellations keep the resting count near its target. Buy and sell limits occupy separate ranges of 50 price levels per side, so only market orders initiate trades. This experiment varies queue depth and excludes replacements, crossing limit orders, and network traffic.
+
+### Interpreting latency
+
+The recorded percentiles cluster near multiples of 42 ns. That pattern suggests 84 ns may represent only two clock ticks, so the summary reports p50 as **under 100 ns**. The benchmark prints the measured clock step to standard error, but the CSV does not record it. The exact resolution of these runs is therefore unknown.
+
+Individual timings include clock overhead. The CSV also omits hardware and compiler details. For local comparisons, record those details and the clock step alongside each run.
+
+## Next steps
+
+- Compare randomized event sequences against a simpler reference implementation.
+- Simulate a moving fair value and compare fixed-spread and inventory-aware quotes on held-out random seeds.
