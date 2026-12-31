@@ -15,3 +15,7 @@ target_link_libraries(lob PRIVATE order_book)
 
 add_executable(tests tests/test_order_book.cpp)
 target_link_libraries(tests PRIVATE order_book)
+
+
+add_executable(bench bench/benchmark.cpp)
+target_link_libraries(bench PRIVATE order_book)
