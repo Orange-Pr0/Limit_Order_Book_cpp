@@ -28,7 +28,7 @@ Quantity OrderBook::front_ask_remaining() const {
 }
 
 Quantity OrderBook::front_bid_remaining() const {
-    return bid.rbegin()->second.front().remaining_quantity;
+    return bid.begin()->second.front().remaining_quantity;
 }
 std::optional<Trade> OrderBook::match_buy_once(Order& incoming) {
     if(ask.empty()) return std::nullopt;
@@ -115,6 +115,9 @@ std::vector<Trade> OrderBook::submit_sell(Order& incoming) {
 
 std::optional<std::vector<Trade>> OrderBook::submit(Order& order) {
     if(order.total_quantity <= 0)   return std::nullopt;
+    if (order.remaining_quantity != order.total_quantity ||
+        order.filled_quantity != 0 || order.canceled_quantity != 0)
+        return std::nullopt;
     if(order.type == OrderType::Limit_Order && order.price <= 0)
         return std::nullopt;
     if(seen_id.contains(order.id))  return std::nullopt;
@@ -146,3 +149,20 @@ std::optional<Order> OrderBook::cancel(OrderId id) {
     index.erase(found);
     return copy;
 }
+
+std::optional<std::vector<Trade>> OrderBook::replace(OrderId id, OrderId new_id,
+                                          Price price, Quantity quantity) {
+    auto found = index.find(id);
+    if(found == index.end())    return std::nullopt;
+    if(price <= 0 || quantity <= 0) return std::nullopt;
+    Location loc = found->second;
+    if(loc.price == price && quantity <= loc.it->remaining_quantity) {
+        loc.it->canceled_quantity += loc.it->remaining_quantity - quantity;
+        loc.it->remaining_quantity = quantity;
+        return std::vector<Trade>{};
+    }
+    if(seen_id.contains(new_id))    return std::nullopt;
+    cancel(id);
+    Order order{new_id,loc.side, OrderType::Limit_Order, price, quantity, 0, quantity, 0};
+    return submit(order);
+                                          }

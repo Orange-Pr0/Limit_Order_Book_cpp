@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <optional>
 #include <algorithm>
+#include <unordered_map>
 #include "order.hpp"
 #include "trade.hpp"
 
@@ -21,11 +22,13 @@ public:
     std::vector<Trade> submit_sell(Order& incoming);
     std::optional<std::vector<Trade>> submit(Order& order);
     std::optional<Order> cancel(OrderId id);
+    std::optional<std::vector<Trade>> replace(OrderId id, OrderId new_id,
+                                          Price price, Quantity quantity);
 
 private:
     std::map<Price, std::list<Order>, std::greater<Price>> bid;
     std::map<Price, std::list<Order>> ask;
-    std::unordered_set<int> seen_id;
+    std::unordered_set<OrderId> seen_id;
     struct Location {
         Side side;
         Price price;

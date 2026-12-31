@@ -95,6 +95,30 @@ void test_submit() {
     check("H: market accepted, no trades", m && m->empty());
     check("H: market canceled", market.canceled_quantity == 5);
 }
+void test_initial_quantities() {
+    OrderBook book;
+    accepted(book, make_limit(1, Side::Sell, 10050, 5));
+    Order buy = make_limit(2, Side::Buy, 10050, 5);
+    buy.remaining_quantity = 0;
+    check("K: rejects missing remaining quantity", !book.submit(buy));
+
+    buy = make_limit(3, Side::Buy, 10050, 5);
+    buy.filled_quantity = 1;
+    check("K: rejects prior fills", !book.submit(buy));
+
+    Order market = make_limit(4, Side::Buy, 0, 5);
+    market.type = OrderType::Market_Order;
+    market.canceled_quantity = 1;
+    check("K: rejects prior cancellations", !book.submit(market));
+    check("K: resting sell untouched", book.best_ask() == 10050 &&
+          book.front_ask_remaining() == 5);
+
+    buy = make_limit(2, Side::Buy, 10050, 5);
+    auto trades = book.submit(buy);
+    check("K: corrected order can reuse rejected ID and trade",
+          trades && trades->size() == 1 && trades->front().traded_quantity == 5);
+}
+
 void test_cancel() {
     {   // I: cancel from the middle keeps the others in order
         OrderBook book;
@@ -118,6 +142,43 @@ void test_cancel() {
               && c->canceled_quantity == 6 && c->remaining_quantity == 0);
         check("J: adds up", c && adds_up(*c));
         check("J: price level gone", !book.best_bid());
+    }
+}
+void test_replace() {
+    {   // K: reducing keeps its place
+        OrderBook book;
+        accepted(book, make_limit(1, Side::Sell, 10050, 5));
+        accepted(book, make_limit(2, Side::Sell, 10050, 5));
+        check("K: reduce accepted", book.replace(1, 10, 10050, 2).has_value());
+        check("K: order 1 still first, 2 left", book.front_ask_remaining() == 2);
+        auto c = book.cancel(1);
+        check("K: canceled 3 + 2", c && c->canceled_quantity == 5 && adds_up(*c));
+    }
+    {   // L: increasing loses its place
+        OrderBook book;
+        accepted(book, make_limit(1, Side::Sell, 10050, 5));
+        accepted(book, make_limit(2, Side::Sell, 10050, 4));
+        check("L: increase accepted", book.replace(1, 10, 10050, 8).has_value());
+        check("L: order 2 is first now", book.front_ask_remaining() == 4);
+        check("L: old ID gone, new ID there", !book.cancel(1) && book.cancel(10));
+    }
+    {   // M: new price trades immediately
+        OrderBook book;
+        accepted(book, make_limit(1, Side::Buy, 10040, 5));
+        accepted(book, make_limit(2, Side::Sell, 10050, 5));
+        auto t = book.replace(2, 10, 10040, 5);
+        check("M: trades with order 1", t && t->size() == 1 && (*t)[0].buy_order_id == 1);
+        check("M: book empty", !book.best_bid() && !book.best_ask());
+    }
+    {   // N: a rejected replace changes nothing
+        OrderBook book;
+        accepted(book, make_limit(1, Side::Sell, 10050, 5));
+        accepted(book, make_limit(2, Side::Sell, 10060, 5));
+        check("N: unknown ID", !book.replace(99, 10, 10050, 5));
+        check("N: zero quantity", !book.replace(1, 10, 10050, 0));
+        check("N: bad price", !book.replace(1, 10, 0, 5));
+        check("N: new ID already used", !book.replace(1, 2, 10050, 9));
+        check("N: order 1 untouched", book.best_ask() == 10050 && book.front_ask_remaining() == 5);
     }
 }
 int main() {   // A: fully filled
@@ -159,4 +220,6 @@ int main() {   // A: fully filled
     test_sells();
     test_submit();
     test_cancel();
+    test_initial_quantities();
+    test_replace();
 }
