@@ -1,0 +1,9 @@
+submit 1 sell limit 10050 5
+submit 2 sell limit 10050 5
+replace 1 10 10050 2
+submit 3 buy limit 10050 3
+replace 2 11 10060 4
+cancel 2
+submit 1 buy limit 10000 5
+banana
+submit 4 buy market 10

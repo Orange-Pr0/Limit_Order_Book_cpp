@@ -1,0 +1,12 @@
+submitted 1
+submitted 2
+submitted 3
+submitted 4
+trade 4 3 10040 4
+trade 4 1 10050 5
+trade 4 2 10050 1
+submitted 5
+submitted 6
+trade 6 2 10050 2
+trade 6 5 10050 1
+canceled 5

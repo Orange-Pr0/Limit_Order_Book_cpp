@@ -37,7 +37,7 @@ int main(int argc, char* argv[]) {
 
         if (action == "cancel") {
             OrderId id;
-            if (in >> id) {
+            if ((in >> id) && (in >> std::ws).eof()) {
                 readable = true;
                 if (book.cancel(id)) {
                     std::cout << "canceled " << id << "\n";
